@@ -1,0 +1,28 @@
+DIGITIZATION_SIZE = 12638
+
+# YOLO
+IMGSZ = 768
+Y_IMGSZ = 384
+SEGMENT_COUNT = 20
+
+# CRNN
+IMGSZ_CRNN = 384
+SEGMENT_COUNT_CRNN = 48
+SEQUENCE_LENGTH = 20
+
+# Image constants
+DPI = 400
+SMALL_SIZE = 30
+MEDIUM_SIZE = 32
+BIG_SIZE = 34
+FIGSIZE = (10, 7)
+CM_FIGSIZE = (8.5, 7)
+
+# As of 2022, in meters
+SOLAR_RADIUS = 6.957e8
+# Calculated as mean of May 2020 and May 2024, good enough for a rough estimation
+MEAN_RSUN = 1583.2424282224026
+STD_RSUN = 2.947125380936948
+
+# Waiting timeout for queue in backend
+WAIT_TIMEOUT = 0.2

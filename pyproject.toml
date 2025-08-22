@@ -1,0 +1,42 @@
+[project]
+name = "smtornado"
+version = "0.1.0"
+description = "Solar magnetic tornado library"
+authors = [
+    {name="Mark Blumenau", email="mblumenau@hse.ru"},
+    {name="Dmitrii Vorobev", email="dvorobev@andrew.cmu.edu"},
+    {name="Olga Khabarova", email="olga.khabarova@uni.lu"},
+    {name="Ilia Nikitin", email="is.nikitin@hse.ru"}
+]
+license = "CC-BY-4.0"
+readme = "README.md"
+
+requires-python = ">=3.13"
+
+dependencies = [
+"requests>=2.32",
+"torch>=2",
+"torchvision>=0.19",
+"pandas>=2",
+"numpy>=2",
+"sunpy[visualization]>=6.0.0",
+"astropy>=6.1.0",
+"opencv-python>=4.10.0.84",
+"ultralytics>=8.3.47",
+"hydra-core>=1.3.2",
+"wandb>=0.18.1",
+"gitpython>=3.1.43",
+"psycopg-binary>=3.2.2",
+"boto3>=1.35.24",
+"scikit-learn>=1.5",
+"matplotlib>=3.9",
+"pycocotools (>=2.0.8,<3.0.0)",
+]
+
+
+[tool.poetry.group.dev.dependencies]
+pre-commit = "^3.8.0"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
