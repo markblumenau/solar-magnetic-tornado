@@ -61,7 +61,7 @@ class JSOCDownloader:
         path = str(path)  # Has to be 'str' according to SunPy
         # See: https://docs.sunpy.org/en/stable/_modules/sunpy/net/jsoc/jsoc.html#JSOCClient
 
-        requests.wait(verbose=self.verbose)
+        requests.wait()
         if self.verbose:
             print("Start downloading")
         files = self.client.get_request(requests, progress=progress, path=path)
@@ -81,10 +81,10 @@ class JSOCDownloader:
             date_start_batch = current.strftime(REQUIRED_FORM)
             current += datetime.timedelta(days=batchsize)
             if current >= datetime.datetime.strptime(date_end, REQUIRED_FORM):
-                date_end_batch = date_end[1]
+                date_end_batch = date_end
                 dates += [[date_start_batch, date_end_batch]]
                 break
-            date_end = current.strftime(REQUIRED_FORM)
+            date_end_batch = current.strftime(REQUIRED_FORM)
             dates += [[date_start_batch, date_end_batch]]
         self.dates = dates
         return dates
