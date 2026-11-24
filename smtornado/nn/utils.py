@@ -3,6 +3,7 @@ import glob
 import os
 import re
 import warnings
+from itertools import pairwise
 from pathlib import Path
 
 from omegaconf import DictConfig
@@ -115,7 +116,7 @@ def get_contiguous_sequences(sorted_entries, expected_gap, epsilon_delta):
     if not sorted_entries:
         return sequences
     current_seq = [sorted_entries[0]]
-    for prev, curr in zip(sorted_entries, sorted_entries[1:], strict=True):
+    for prev, curr in pairwise(sorted_entries):
         gap = curr[0] - prev[0]
         if abs(gap - expected_gap) <= epsilon_delta:
             current_seq.append(curr)
@@ -157,17 +158,10 @@ def form_batches(
             if len(seq) < L:
                 continue
             step = L - OVERLAP
-            for i in range(0, len(seq) - L + 1, step):
-                batch = seq[i : i + L]
-                valid = True
-                for j in range(1, L):
-                    gap = batch[j][0] - batch[j - 1][0]
-                    if abs(gap - expected_gap) > epsilon_delta:
-                        valid = False
-                        break
-                if not valid:
-                    continue
-                all_batches.append([fname for (_, fname) in batch])
+            # Every adjacent gap in a sequence was already validated once.
+            paths = [fname for _, fname in seq]
+            for i in range(0, len(paths) - L + 1, step):
+                all_batches.append(paths[i : i + L])
             num_full_batches = (len(seq) - L) // step + 1
             used_frames = (num_full_batches - 1) * step + L
             leftover = len(seq) - used_frames

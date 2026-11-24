@@ -111,13 +111,60 @@ class SMTNet(nn.Module):
             )
             for i in range(images.size(1)):
                 x[:, i, :] = self.feature_extractor(images[:, i, :, :, :])
-            x, _ = self.rnn(x)
-            x = self.fc(x[:, -1, :])
-            if len(images) != 1:
-                x.squeeze_()
-            return x
+            return self._classify_video_features(x)
         else:
             return None
+
+    def _classify_video_features(self, features):
+        x, _ = self.rnn(features)
+        x = self.fc(x[:, -1, :])
+        if len(features) != 1:
+            x.squeeze_()
+        return x
+
+    def _predict_video_windows(self, sequences, device, cache_features):
+        previous = {}
+        if cache_features:
+            # Same input shape/strides as one time slice of [1, T, 1, H, W].
+            # In particular, do not batch encoder calls: changing the batch
+            # shape can change floating-point results near the cutoff.
+            pixels = IMGSZ_CRNN**2
+            frame_input = torch.empty_strided(
+                (1, 1, IMGSZ_CRNN, IMGSZ_CRNN),
+                (SEQUENCE_LENGTH * pixels, pixels, IMGSZ_CRNN, 1),
+                device=device,
+            )
+        for sequence in tqdm(sequences):
+            if cache_features:
+                window = torch.empty(
+                    1, SEQUENCE_LENGTH, self.hidden_size, device=device
+                )
+            else:
+                window = torch.empty(
+                    1, SEQUENCE_LENGTH, 1, IMGSZ_CRNN, IMGSZ_CRNN, device=device
+                )
+            current = {}
+            for index, image_path in enumerate(sequence):
+                entry = previous.get(image_path)
+                if entry is None:
+                    entry = current.get(image_path)
+                if entry is None:
+                    entry = self.transforms(cv2.imread(image_path, 0))
+                    if cache_features:
+                        with torch.no_grad():
+                            frame_input.copy_(entry)
+                            entry = self.feature_extractor(frame_input)
+                current[image_path] = entry
+                window[:, index] = entry
+            previous = current
+            with torch.no_grad():
+                logits = (
+                    self._classify_video_features(window)
+                    if cache_features
+                    else self.forward(window)
+                )
+                result = logits.cpu().softmax(dim=-1)[0]
+            yield sequence, result
 
     def predict_yolo(
         self,
@@ -144,7 +191,16 @@ class SMTNet(nn.Module):
         verbose=True,
         save=False,
         database=None,
+        *,
+        cache_video_features=None,
     ):
+        """Predict on image paths without treating overlapping frames as new.
+
+        Eval CNN features from the previous window are reused by default on
+        CPU. To enable this on another device, pass cache_video_features=True
+        after verifying it on that device. False uses the frame-only cache.
+        Images and the model must remain unchanged during the call.
+        """
         if self.model_type == "video":
             self.feature_extractor.to(device).eval()
             self.rnn.to(device).eval()
@@ -153,16 +209,23 @@ class SMTNet(nn.Module):
             sequences = form_batches(
                 images, L=SEQUENCE_LENGTH, T_minutes=6, OVERLAP=5, epsilon=2
             )
-            for sequence in tqdm(sequences):
-                sequence_tensor = torch.empty(
-                    1, SEQUENCE_LENGTH, 1, IMGSZ_CRNN, IMGSZ_CRNN, device=device
-                )
-                for index, image_path in enumerate(sequence):
-                    sequence_tensor[:, index] = self.transforms(
-                        cv2.imread(image_path, 0)
-                    )
-                with torch.no_grad():
-                    result = self.forward(sequence_tensor).cpu().softmax(dim=-1)[0]
+            if sequences is None:
+                return results
+            target_device = (
+                torch.device(device)
+                if device is not None
+                else torch.get_default_device()
+            )
+            if cache_video_features is None:
+                cache_video_features = target_device.type == "cpu"
+            # Do not bypass an application-defined forward method.
+            cache_video_features = (
+                cache_video_features
+                and getattr(self.forward, "__func__", None) is SMTNet.forward
+            )
+            for sequence, result in self._predict_video_windows(
+                sequences, device, cache_video_features
+            ):
                 if result[1] >= 0.5:
                     for image_path in sequence:
                         results.append(
@@ -193,15 +256,16 @@ class SMTNet(nn.Module):
                 save=save,
             )
             for image in tqdm(images):
-                output = next(model_output)[0]
-                for index in range(len(output.boxes)):
+                boxes = next(model_output)[0].boxes
+                if not len(boxes):
+                    continue
+                confidences = boxes.conf.detach().cpu().tolist()
+                coordinates = boxes.xywhn.detach().cpu().tolist()
+                for confidence, xywhn in zip(confidences, coordinates, strict=True):
                     results.append(
                         Result(
                             descriptions[image],
-                            [
-                                output.boxes.conf.cpu()[index],
-                                *output.boxes.xywhn.cpu()[index],
-                            ],
+                            [confidence, *xywhn],
                             variant="yolo",
                         )
                     )

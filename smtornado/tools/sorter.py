@@ -1,4 +1,3 @@
-import gc
 from pathlib import Path
 from typing import Union
 
@@ -126,7 +125,6 @@ class TornadoSorter:
         for index in to_pop[::-1]:
             self.active_tornadoes[index].dump(self.folder)
             self.active_tornadoes.pop(index)
-        gc.collect()
 
     def finalize(self):
         for index in range(len(self.active_tornadoes) - 1, -1, -1):

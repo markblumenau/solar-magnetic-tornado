@@ -72,8 +72,8 @@ class FitsConverter:
                 if self.verbose:
                     print(error)
                 continue
-
-            header = file[1].header
+            with file:
+                header = file[1].header
 
             if (
                 (header["CRPIX1"] + header["R_SUN"] + 384 >= 4096)
@@ -122,13 +122,20 @@ class FitsConverter:
                 data[k_, 4] = str(filename)
                 data[k_, 0] = boundary_filename
 
-                file = fits.open(filename)
-                header = file[1].header
-                image = file[1].data
+                with fits.open(filename) as file:
+                    header = file[1].header
+                    image = file[1].data
 
-                image = np.clip(
-                    image, np.quantile(image, 0.01), np.quantile(image, 0.9965)
-                )
+                    if image.dtype.kind in "iu":
+                        # Integer FITS cutoffs are float64 either way, so one
+                        # call can select both without changing interpolation.
+                        lower, upper = np.quantile(image, [0.01, 0.9965])
+                    else:
+                        # Joint float32 quantiles can promote to float64, so
+                        # preserve the original scalar rounding and clipping.
+                        lower = np.quantile(image, 0.01)
+                        upper = np.quantile(image, 0.9965)
+                    image = np.clip(image, lower, upper)
                 cv2.normalize(image, image, 0, 255, cv2.NORM_MINMAX)
                 image = image.astype(np.uint8)
 

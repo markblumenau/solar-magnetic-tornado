@@ -1,4 +1,3 @@
-import gc
 import warnings
 from glob import glob
 
@@ -75,10 +74,8 @@ class SMTDataset(torch.utils.data.Dataset):
             images[idx] = self.transforms(cv2.imread(image, 0))
             idx += 1
 
-        # Try to save some memory
-        del image
-        gc.collect()
-
+        # Frame temporaries are not retained by the dataset. Leave cycle
+        # collection to the interpreter instead of forcing a full scan here.
         return {
             "folder": folder,
             "images": images,
